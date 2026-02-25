@@ -1,37 +1,80 @@
+
+
 # power-guard-frontend
 
 #### 介绍
-后台管理页面
+
+power-guard-frontend 是一个后台管理前端项目，为后台管理系统提供用户界面和交互功能。该项目旨在构建一个功能完善、易于维护的管理后台前端应用。
 
 #### 软件架构
-软件架构说明
 
+前端项目采用模块化架构设计，主要特点包括：
+
+- **组件化开发**：采用组件化开发模式，提高代码复用性和可维护性
+- **状态管理**：统一管理应用状态，实现数据共享和响应式更新
+- **路由管理**：配置页面路由，实现单页应用的无刷新跳转
+- **API 集成**：封装网络请求，统一处理接口调用和数据交互
+- **样式管理**：采用现代 CSS 方案，支持组件级样式隔离
 
 #### 安装教程
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+1.  **环境准备**
+    - 确保已安装 Node.js（建议 v14 或更高版本）
+    - 确保已安装 npm 或 yarn 包管理工具
+
+2.  **安装依赖**
+    ```bash
+    # 使用 npm
+    npm install
+
+    # 或使用 yarn
+    yarn install
+    ```
+
+3.  **启动开发服务器**
+    ```bash
+    # npm
+    npm run dev
+
+    # yarn
+    yarn dev
+    ```
+
+4.  **构建生产版本**
+    ```bash
+    # npm
+    npm run build
+
+    # yarn
+    yarn build
+    ```
 
 #### 使用说明
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+1.  **项目启动**
+    - 开发环境下，运行 `npm run dev` 或 `yarn dev` 启动开发服务器
+    - 访问本地地址（通常是 http://localhost:xxxx）查看项目
+
+2.  **项目结构**
+    - 主要代码位于 src 目录下
+    - 页面组件放在 pages 或 views 目录
+    - 公共组件放在 components 目录
+    - 路由配置在 router 目录
+    - API 接口封装在 api 目录
+
+3.  **开发规范**
+    - 遵循项目现有的代码风格
+    - 组件命名使用大驼峰或小驼峰
+    - 提交代码前进行格式检查
 
 #### 参与贡献
 
 1.  Fork 本仓库
-2.  新建 Feat_xxx 分支
+2.  新建 Feat_xxx 分支（功能分支）
 3.  提交代码
 4.  新建 Pull Request
+5.  等待代码审核和合并
 
+#### 许可证
 
-#### 特技
-
-1.  使用 Readme\_XXX.md 来支持不同的语言，例如 Readme\_en.md, Readme\_zh.md
-2.  Gitee 官方博客 [blog.gitee.com](https://blog.gitee.com)
-3.  你可以 [https://gitee.com/explore](https://gitee.com/explore) 这个地址来了解 Gitee 上的优秀开源项目
-4.  [GVP](https://gitee.com/gvp) 全称是 Gitee 最有价值开源项目，是综合评定出的优秀开源项目
-5.  Gitee 官方提供的使用手册 [https://gitee.com/help](https://gitee.com/help)
-6.  Gitee 封面人物是一档用来展示 Gitee 会员风采的栏目 [https://gitee.com/gitee-stars/](https://gitee.com/gitee-stars/)
+本项目仅供学习交流使用。
