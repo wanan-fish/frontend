@@ -10,7 +10,7 @@
       <el-button type="primary">新建流水</el-button>
     </div>
 
-    <el-table :data="filteredData" stripe>
+    <el-table v-loading="loading" :data="rows" stripe>
       <el-table-column prop="id" label="流水号" width="140" />
       <el-table-column prop="book" label="图书" />
       <el-table-column prop="type" label="类型" width="100" />
@@ -22,25 +22,34 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import { getInventoryFlowsApi, type InventoryFlowItem } from '@/api/modules/console'
 
 const keyword = ref('')
 const type = ref('')
+const loading = ref(false)
+const rows = ref<InventoryFlowItem[]>([])
 
-const rows = ref([
-  { id: 'INV24032401', book: '微服务设计', type: '入库', count: 20, operator: '管理员A', time: '2026-03-24 09:10' },
-  { id: 'INV24032402', book: '重构', type: '出库', count: 2, operator: '管理员B', time: '2026-03-24 10:02' },
-  { id: 'INV24032403', book: '算法导论', type: '盘点', count: -1, operator: '管理员A', time: '2026-03-24 11:21' }
-])
+const fetchFlows = async () => {
+  loading.value = true
+  try {
+    const response = await getInventoryFlowsApi({
+      keyword: keyword.value.trim() || undefined,
+      type: type.value || undefined
+    })
+    rows.value = (response.data?.data || []) as InventoryFlowItem[]
+  } catch {
+    ElMessage.error('库存流水加载失败')
+    rows.value = []
+  } finally {
+    loading.value = false
+  }
+}
 
-const filteredData = computed(() => {
-  const key = keyword.value.trim()
-  return rows.value.filter((item) => {
-    const passKeyword = !key || item.book.includes(key)
-    const passType = !type.value || item.type === type.value
-    return passKeyword && passType
-  })
-})
+watch([keyword, type], async () => {
+  await fetchFlows()
+}, { immediate: true })
 </script>
 
 <style scoped>

@@ -9,7 +9,7 @@
       <el-button type="primary">新增用户</el-button>
     </div>
 
-    <el-table :data="filteredData" stripe>
+    <el-table v-loading="loading" :data="rows" stripe>
       <el-table-column prop="username" label="用户名" />
       <el-table-column prop="name" label="姓名" width="120" />
       <el-table-column prop="phone" label="手机号" width="160" />
@@ -21,25 +21,34 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import { getAdminUsersApi, type AdminUserItem } from '@/api/modules/console'
 
 const keyword = ref('')
 const role = ref('')
+const loading = ref(false)
+const rows = ref<AdminUserItem[]>([])
 
-const rows = ref([
-  { username: 'admin', name: '系统管理员', phone: '13900001111', role: '超级管理员', status: '启用', loginAt: '2026-03-24 10:30' },
-  { username: 'book_mgr', name: '王梅', phone: '13900002222', role: '图书管理员', status: '启用', loginAt: '2026-03-24 09:45' },
-  { username: 'audit_mgr', name: '周晨', phone: '13900003333', role: '图书管理员', status: '停用', loginAt: '2026-03-20 18:22' }
-])
+const fetchUsers = async () => {
+  loading.value = true
+  try {
+    const response = await getAdminUsersApi({
+      keyword: keyword.value.trim() || undefined,
+      role: role.value || undefined
+    })
+    rows.value = (response.data?.data || []) as AdminUserItem[]
+  } catch {
+    ElMessage.error('用户数据加载失败')
+    rows.value = []
+  } finally {
+    loading.value = false
+  }
+}
 
-const filteredData = computed(() => {
-  const key = keyword.value.trim()
-  return rows.value.filter((item) => {
-    const passKeyword = !key || item.username.includes(key) || item.phone.includes(key)
-    const passRole = !role.value || item.role === role.value
-    return passKeyword && passRole
-  })
-})
+watch([keyword, role], async () => {
+  await fetchUsers()
+}, { immediate: true })
 </script>
 
 <style scoped>

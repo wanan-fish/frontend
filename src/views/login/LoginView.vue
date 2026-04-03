@@ -134,6 +134,7 @@ import { Hide, View } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/modules/user'
 import LottieHero from '@/components/home/LottieHero.vue'
+import { loginApi, registerApi } from '@/api/modules/auth'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -192,14 +193,37 @@ const handleSubmit = async () => {
 
   isSubmitting.value = true
   submitFeedback.value = '正在提交，请稍候...'
-  await new Promise((resolve) => setTimeout(resolve, 550))
 
-  userStore.setToken('demo-token')
-  isSubmitting.value = false
-  isSuccess.value = true
-  submitFeedback.value = mode.value === 'login' ? '登录成功，正在跳转首页...' : '注册成功，正在跳转首页...'
-  ElMessage.success(mode.value === 'login' ? '登录成功' : '注册成功，已自动登录')
-  router.push('/dashboard')
+  try {
+    if (mode.value === 'login') {
+      const response = await loginApi({
+        username: form.username,
+        password: form.password
+      })
+      const token = response.data?.data?.token || 'session-token'
+      userStore.setToken(token)
+      submitFeedback.value = '登录成功，正在跳转首页...'
+      ElMessage.success('登录成功')
+    } else {
+      const response = await registerApi({
+        username: form.username,
+        password: form.password,
+        email: form.email
+      })
+      const token = response.data?.data?.token || 'session-token'
+      userStore.setToken(token)
+      submitFeedback.value = '注册成功，正在跳转首页...'
+      ElMessage.success('注册成功，已自动登录')
+    }
+
+    isSuccess.value = true
+    router.push('/dashboard')
+  } catch {
+    isSuccess.value = false
+    submitFeedback.value = mode.value === 'login' ? '登录失败，请检查账号密码。' : '注册失败，请检查输入信息。'
+  } finally {
+    isSubmitting.value = false
+  }
 }
 </script>
 

@@ -11,7 +11,7 @@
       <el-button v-if="canReturnRegister" @click="openReturnDialog">还书登记</el-button>
     </div>
 
-    <el-table :data="filteredData" stripe>
+    <el-table :data="rows" stripe>
       <el-table-column prop="id" label="记录ID" width="110" />
       <el-table-column prop="reader" label="读者" />
       <el-table-column prop="book" label="图书" />
@@ -80,9 +80,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { usePermissionStore } from '@/stores/modules/permission'
+import {
+  createBorrowApi,
+  getBorrowListApi,
+  renewBorrowApi,
+  returnBorrowApi,
+  type BorrowItem
+} from '@/api/modules/borrow'
 
 type BorrowRow = {
   id: number
@@ -106,11 +113,7 @@ const canBorrowRegister = computed(() => permissionStore.hasOperationPermission(
 const canReturnRegister = computed(() => permissionStore.hasOperationPermission('还书登记'))
 const canRenewBorrow = computed(() => permissionStore.hasOperationPermission('续借处理'))
 
-const rows = ref<BorrowRow[]>([
-  { id: 1001, reader: '李明', book: '重构', borrowAt: '2026-03-01', dueAt: '2026-03-21', returnAt: '-', overdueDays: 0, status: '在借' },
-  { id: 1002, reader: '王悦', book: '算法导论', borrowAt: '2026-02-22', dueAt: '2026-03-14', returnAt: '2026-03-10', overdueDays: 0, status: '已还' },
-  { id: 1003, reader: '赵晨', book: '代码整洁之道', borrowAt: '2026-02-20', dueAt: '2026-03-10', returnAt: '-', overdueDays: 14, status: '逾期' }
-])
+const rows = ref<BorrowRow[]>([])
 
 const borrowForm = reactive({
   reader: '',
@@ -121,15 +124,6 @@ const borrowForm = reactive({
 
 const currentDate = () => new Date().toISOString().slice(0, 10)
 
-const filteredData = computed(() => {
-  const key = keyword.value.trim()
-  return rows.value.filter((item) => {
-    const passKeyword = !key || item.reader.includes(key) || item.book.includes(key) || String(item.id).includes(key)
-    const passStatus = !status.value || item.status === status.value
-    return passKeyword && passStatus
-  })
-})
-
 const openBorrowDialog = () => {
   borrowForm.reader = ''
   borrowForm.book = ''
@@ -138,7 +132,7 @@ const openBorrowDialog = () => {
   showBorrowDialog.value = true
 }
 
-const saveBorrowRecord = () => {
+const saveBorrowRecord = async () => {
   if (!canBorrowRegister.value) {
     ElMessage.warning('当前角色没有借书登记权限')
     return
@@ -149,19 +143,19 @@ const saveBorrowRecord = () => {
     return
   }
 
-  const nextId = Math.max(1000, ...rows.value.map((item) => item.id)) + 1
-  rows.value.unshift({
-    id: nextId,
-    reader: borrowForm.reader.trim(),
-    book: borrowForm.book.trim(),
-    borrowAt: borrowForm.borrowAt,
-    dueAt: borrowForm.dueAt,
-    returnAt: '-',
-    overdueDays: 0,
-    status: '在借'
-  })
-  showBorrowDialog.value = false
-  ElMessage.success('借书登记成功')
+  try {
+    await createBorrowApi({
+      reader: borrowForm.reader.trim(),
+      book: borrowForm.book.trim(),
+      borrowAt: borrowForm.borrowAt,
+      dueAt: borrowForm.dueAt
+    })
+    showBorrowDialog.value = false
+    ElMessage.success('借书登记成功')
+    await fetchRows()
+  } catch {
+    // 已由全局请求拦截器处理错误提示
+  }
 }
 
 const openReturnDialog = () => {
@@ -169,19 +163,22 @@ const openReturnDialog = () => {
   showReturnDialog.value = true
 }
 
-const markReturned = (row: BorrowRow) => {
+const markReturned = async (row: BorrowRow) => {
   if (!canReturnRegister.value) {
     ElMessage.warning('当前角色没有还书登记权限')
     return
   }
 
-  row.status = '已还'
-  row.returnAt = currentDate()
-  row.overdueDays = 0
-  ElMessage.success(`已完成还书：${row.book}`)
+  try {
+    await returnBorrowApi(row.id)
+    ElMessage.success(`已完成还书：${row.book}`)
+    await fetchRows()
+  } catch {
+    // 已由全局请求拦截器处理错误提示
+  }
 }
 
-const saveReturnRecord = () => {
+const saveReturnRecord = async () => {
   if (!canReturnRegister.value) {
     ElMessage.warning('当前角色没有还书登记权限')
     return
@@ -192,22 +189,63 @@ const saveReturnRecord = () => {
     ElMessage.warning('未找到该借阅记录')
     return
   }
-  markReturned(target)
+  await markReturned(target)
   showReturnDialog.value = false
 }
 
-const renew = (row: BorrowRow) => {
+const renew = async (row: BorrowRow) => {
   if (!canRenewBorrow.value) {
     ElMessage.warning('当前角色没有续借处理权限')
     return
   }
 
   if (row.status !== '在借') return
-  const dueDate = new Date(row.dueAt)
-  dueDate.setDate(dueDate.getDate() + 14)
-  row.dueAt = dueDate.toISOString().slice(0, 10)
-  ElMessage.success(`续借成功，新应还日期：${row.dueAt}`)
+
+  try {
+    await renewBorrowApi(row.id)
+    ElMessage.success('续借成功')
+    await fetchRows()
+  } catch {
+    // 已由全局请求拦截器处理错误提示
+  }
 }
+
+const fetchRows = async () => {
+  const response = await getBorrowListApi({
+    keyword: keyword.value.trim() || undefined,
+    status: status.value || undefined
+  })
+  const list = (response.data?.data || []) as BorrowItem[]
+  rows.value = list.map((item) => ({
+    id: item.id,
+    reader: item.reader,
+    book: item.book,
+    borrowAt: item.borrowAt,
+    dueAt: item.dueAt,
+    returnAt: item.returnAt,
+    overdueDays: item.overdueDays,
+    status: item.status
+  }))
+}
+
+onMounted(async () => {
+  try {
+    await fetchRows()
+  } catch {
+    // 已由全局请求拦截器处理错误提示
+  }
+})
+
+watch(
+  [keyword, status],
+  async () => {
+    try {
+      await fetchRows()
+    } catch {
+      // 已由全局请求拦截器处理错误提示
+    }
+  }
+)
 </script>
 
 <style scoped>

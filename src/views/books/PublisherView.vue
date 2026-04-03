@@ -5,7 +5,7 @@
       <el-button type="primary">新增出版社</el-button>
     </div>
 
-    <el-table :data="filteredData" stripe>
+    <el-table v-loading="loading" :data="rows" stripe>
       <el-table-column prop="name" label="出版社" />
       <el-table-column prop="contact" label="联系人" width="140" />
       <el-table-column prop="phone" label="联系电话" width="160" />
@@ -15,20 +15,30 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import { getPublisherListApi, type PublisherItem } from '@/api/modules/console'
 
 const keyword = ref('')
+const loading = ref(false)
+const rows = ref<PublisherItem[]>([])
 
-const rows = ref([
-  { name: '机械工业出版社', contact: '王敏', phone: '13800001234', bookCount: 132 },
-  { name: '人民邮电出版社', contact: '张华', phone: '13800004567', bookCount: 165 },
-  { name: '电子工业出版社', contact: '李洋', phone: '13800007890', bookCount: 118 }
-])
+const fetchPublishers = async () => {
+  loading.value = true
+  try {
+    const response = await getPublisherListApi({ keyword: keyword.value.trim() || undefined })
+    rows.value = (response.data?.data || []) as PublisherItem[]
+  } catch {
+    ElMessage.error('出版社数据加载失败')
+    rows.value = []
+  } finally {
+    loading.value = false
+  }
+}
 
-const filteredData = computed(() => {
-  if (!keyword.value.trim()) return rows.value
-  return rows.value.filter((item) => item.name.includes(keyword.value.trim()))
-})
+watch(keyword, async () => {
+  await fetchPublishers()
+}, { immediate: true })
 </script>
 
 <style scoped>

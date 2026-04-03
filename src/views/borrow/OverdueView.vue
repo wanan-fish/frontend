@@ -6,7 +6,7 @@
       <el-button>导出清单</el-button>
     </div>
 
-    <el-table :data="filteredData" stripe>
+    <el-table v-loading="loading" :data="filteredData" stripe>
       <el-table-column prop="reader" label="读者" />
       <el-table-column prop="book" label="图书" />
       <el-table-column prop="dueAt" label="应还时间" width="150" />
@@ -18,20 +18,56 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { getBorrowListApi, type BorrowItem } from '@/api/modules/borrow'
 
 const keyword = ref('')
+const loading = ref(false)
 
-const rows = ref([
-  { reader: '赵晨', book: '代码整洁之道', dueAt: '2026-03-10', days: 14, fine: '14.00', status: '待缴费' },
-  { reader: '孙雨', book: '深入理解计算机系统', dueAt: '2026-03-12', days: 12, fine: '12.00', status: '待缴费' },
-  { reader: '刘辰', book: '设计模式', dueAt: '2026-03-14', days: 10, fine: '10.00', status: '已提醒' }
-])
+type OverdueRow = {
+  reader: string
+  book: string
+  dueAt: string
+  days: number
+  fine: string
+  status: string
+}
+
+const rows = ref<OverdueRow[]>([])
+
+const fetchOverdueRows = async () => {
+  loading.value = true
+  try {
+    const response = await getBorrowListApi({ status: '逾期' })
+    const list = (response.data?.data || []) as BorrowItem[]
+    rows.value = list.map((item) => {
+      const overdueDays = Number(item.overdueDays || 0)
+      return {
+        reader: item.reader,
+        book: item.book,
+        dueAt: item.dueAt,
+        days: overdueDays,
+        fine: overdueDays.toFixed(2),
+        status: overdueDays > 0 ? '待缴费' : '已处理'
+      }
+    })
+  } catch {
+    ElMessage.error('逾期数据加载失败')
+    rows.value = []
+  } finally {
+    loading.value = false
+  }
+}
 
 const filteredData = computed(() => {
   const key = keyword.value.trim()
   if (!key) return rows.value
   return rows.value.filter((item) => item.reader.includes(key) || item.book.includes(key))
+})
+
+onMounted(async () => {
+  await fetchOverdueRows()
 })
 </script>
 

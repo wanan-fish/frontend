@@ -45,7 +45,6 @@ const BASE_PAGE_OPTIONS: PagePermissionOption[] = [
   { label: '库存流水', path: '/inventory/flow' },
   { label: '用户管理', path: '/admin/users' },
   { label: '角色权限', path: '/admin/roles' },
-  { label: '页面管理', path: '/admin/pages' },
   { label: '操作日志', path: '/admin/logs' },
   { label: '系统设置', path: '/admin/settings' }
 ]

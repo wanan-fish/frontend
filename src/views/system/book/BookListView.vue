@@ -15,7 +15,7 @@
       <el-button v-if="canCreateBook" type="primary" @click="openCreateDialog">新增图书</el-button>
     </div>
 
-    <el-table :data="filteredData" stripe>
+    <el-table :data="tableData" stripe>
       <el-table-column prop="name" label="书名" min-width="220" />
       <el-table-column prop="isbn" label="ISBN" width="180" />
       <el-table-column prop="author" label="作者" />
@@ -81,9 +81,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { usePermissionStore } from '@/stores/modules/permission'
+import {
+  createBookApi,
+  deleteBookApi,
+  getBookListApi,
+  updateBookApi,
+  updateBookStatusApi,
+  type BookItem
+} from '@/api/modules/book'
 
 type BookRow = {
   id: number
@@ -97,41 +105,7 @@ type BookRow = {
   updatedAt: string
 }
 
-const tableData = ref<BookRow[]>([
-  {
-    id: 1,
-    name: '领域驱动设计',
-    isbn: '9787111222222',
-    author: 'Eric Evans',
-    category: '系统设计',
-    totalStock: 15,
-    availableStock: 5,
-    status: '上架',
-    updatedAt: '2026-03-20'
-  },
-  {
-    id: 2,
-    name: '重构',
-    isbn: '9787111333333',
-    author: 'Martin Fowler',
-    category: '工程实践',
-    totalStock: 12,
-    availableStock: 8,
-    status: '上架',
-    updatedAt: '2026-03-18'
-  },
-  {
-    id: 3,
-    name: '算法导论',
-    isbn: '9787111444444',
-    author: 'Thomas H. Cormen',
-    category: '计算机基础',
-    totalStock: 20,
-    availableStock: 0,
-    status: '下架',
-    updatedAt: '2026-03-10'
-  }
-])
+const tableData = ref<BookRow[]>([])
 
 const permissionStore = usePermissionStore()
 const canCreateBook = computed(() => permissionStore.hasOperationPermission('图书新增'))
@@ -179,16 +153,6 @@ const assignForm = (target: BookRow) => {
   Object.assign(form, target)
 }
 
-const filteredData = computed(() => {
-  const key = query.keyword.trim()
-  return tableData.value.filter((item) => {
-    const passKeyword = !key || item.name.includes(key) || item.isbn.includes(key)
-    const passCategory = !query.category || item.category === query.category
-    const passStatus = !query.status || item.status === query.status
-    return passKeyword && passCategory && passStatus
-  })
-})
-
 const resetQuery = () => {
   query.keyword = ''
   query.category = ''
@@ -224,7 +188,7 @@ const openDetailDialog = (row: BookRow) => {
   showDetailDialog.value = true
 }
 
-const saveBook = () => {
+const saveBook = async () => {
   if (dialogMode.value === 'create' && !canCreateBook.value) {
     ElMessage.warning('当前角色没有新增图书权限')
     return
@@ -245,37 +209,46 @@ const saveBook = () => {
     return
   }
 
-  if (dialogMode.value === 'create') {
-    tableData.value.unshift({
-      ...form,
-      id: Math.max(0, ...tableData.value.map((item) => item.id)) + 1,
-      updatedAt: currentDate()
-    })
-    ElMessage.success('新增图书成功')
-  } else if (editingId.value !== null) {
-    const index = tableData.value.findIndex((item) => item.id === editingId.value)
-    if (index >= 0) {
-      tableData.value[index] = {
-        ...form,
-        id: editingId.value,
-        updatedAt: currentDate()
-      }
-      ElMessage.success('图书信息已更新')
-    }
+  const payload = {
+    name: form.name.trim(),
+    isbn: form.isbn.trim(),
+    author: form.author.trim(),
+    category: form.category.trim(),
+    totalStock: form.totalStock,
+    availableStock: form.availableStock,
+    status: form.status
   }
 
-  showFormDialog.value = false
+  try {
+    if (dialogMode.value === 'create') {
+      await createBookApi(payload)
+      ElMessage.success('新增图书成功')
+    } else if (editingId.value !== null) {
+      await updateBookApi(editingId.value, payload)
+      ElMessage.success('图书信息已更新')
+    }
+
+    showFormDialog.value = false
+    await fetchBooks()
+  } catch {
+    // 已由全局请求拦截器处理错误提示
+  }
 }
 
-const toggleStatus = (row: BookRow) => {
+const toggleStatus = async (row: BookRow) => {
   if (!canEditBook.value) {
     ElMessage.warning('当前角色没有编辑图书权限')
     return
   }
 
-  row.status = row.status === '上架' ? '下架' : '上架'
-  row.updatedAt = currentDate()
-  ElMessage.success(`已${row.status === '上架' ? '上架' : '下架'}：${row.name}`)
+  const nextStatus: '上架' | '下架' = row.status === '上架' ? '下架' : '上架'
+  try {
+    await updateBookStatusApi(row.id, nextStatus)
+    ElMessage.success(`已${nextStatus === '上架' ? '上架' : '下架'}：${row.name}`)
+    await fetchBooks()
+  } catch {
+    // 已由全局请求拦截器处理错误提示
+  }
 }
 
 const removeBook = async (id: number) => {
@@ -285,9 +258,53 @@ const removeBook = async (id: number) => {
   }
 
   await ElMessageBox.confirm('确认删除该图书吗？', '删除确认', { type: 'warning' })
-  tableData.value = tableData.value.filter((item) => item.id !== id)
-  ElMessage.success('删除成功')
+  try {
+    await deleteBookApi(id)
+    ElMessage.success('删除成功')
+    await fetchBooks()
+  } catch {
+    // 已由全局请求拦截器处理错误提示
+  }
 }
+
+const fetchBooks = async () => {
+  const response = await getBookListApi({
+    keyword: query.keyword.trim() || undefined,
+    category: query.category || undefined,
+    status: query.status || undefined
+  })
+  const list = (response.data?.data || []) as BookItem[]
+  tableData.value = list.map((item) => ({
+    id: item.id,
+    name: item.name,
+    isbn: item.isbn,
+    author: item.author,
+    category: item.category,
+    totalStock: item.totalStock,
+    availableStock: item.availableStock,
+    status: item.status,
+    updatedAt: item.updatedAt
+  }))
+}
+
+onMounted(async () => {
+  try {
+    await fetchBooks()
+  } catch {
+    // 已由全局请求拦截器处理错误提示
+  }
+})
+
+watch(
+  [() => query.keyword, () => query.category, () => query.status],
+  async () => {
+    try {
+      await fetchBooks()
+    } catch {
+      // 已由全局请求拦截器处理错误提示
+    }
+  }
+)
 </script>
 
 <style scoped>

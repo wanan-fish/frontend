@@ -11,7 +11,7 @@
     <div class="panel-grid">
       <article class="glass-panel panel">
         <h3>热门图书 Top 5</h3>
-        <el-table :data="topBooks" stripe>
+        <el-table v-loading="loading" :data="topBooks" stripe>
           <el-table-column prop="name" label="书名" />
           <el-table-column prop="borrowCount" label="借阅次数" width="120" />
           <el-table-column prop="category" label="分类" width="140" />
@@ -32,27 +32,80 @@
 </template>
 
 <script setup lang="ts">
-const kpiCards = [
-  { title: '今日借阅', value: '128', desc: '较昨日 +18' },
-  { title: '今日归还', value: '96', desc: '处理率 93%' },
-  { title: '当前在借', value: '1,024', desc: '全馆实时在借' },
-  { title: '逾期人数', value: '23', desc: '需人工跟进' }
-]
+import { computed, onMounted, ref } from 'vue'
+import { getBorrowListApi, type BorrowItem } from '@/api/modules/borrow'
+import { getBookListApi, type BookItem } from '@/api/modules/book'
+import { getOperationLogsApi, type OperationLogItem } from '@/api/modules/console'
 
-const topBooks = [
-  { name: '重构', borrowCount: 132, category: '软件工程' },
-  { name: '领域驱动设计', borrowCount: 117, category: '系统设计' },
-  { name: '算法导论', borrowCount: 109, category: '计算机基础' },
-  { name: '代码整洁之道', borrowCount: 101, category: '工程实践' },
-  { name: '深入理解计算机系统', borrowCount: 95, category: '计算机基础' }
-]
+const loading = ref(false)
+const books = ref<BookItem[]>([])
+const borrows = ref<BorrowItem[]>([])
+const logs = ref<OperationLogItem[]>([])
 
-const latestLogs = [
-  { id: 1, time: '10:42', text: '管理员 LiMing 新增图书《微服务设计》' },
-  { id: 2, time: '10:31', text: '读者 20240111 完成还书 2 本' },
-  { id: 3, time: '09:58', text: '系统自动推送逾期提醒 15 条' },
-  { id: 4, time: '09:22', text: '盘点任务 INV-240324 已完成' }
-]
+const kpiCards = computed(() => {
+  const today = new Date().toISOString().slice(0, 10)
+  const todayBorrow = borrows.value.filter((item) => (item.borrowAt || '').slice(0, 10) === today).length
+  const todayReturn = borrows.value.filter((item) => (item.returnAt || '').slice(0, 10) === today).length
+  const activeBorrow = borrows.value.filter((item) => item.status === '在借').length
+  const overdue = borrows.value.filter((item) => item.status === '逾期').length
+
+  return [
+    { title: '今日借阅', value: String(todayBorrow), desc: '实时统计' },
+    { title: '今日归还', value: String(todayReturn), desc: '实时统计' },
+    { title: '当前在借', value: String(activeBorrow), desc: '全馆实时在借' },
+    { title: '逾期人数', value: String(overdue), desc: '需人工跟进' }
+  ]
+})
+
+const topBooks = computed(() => {
+  const countMap = new Map<string, number>()
+  borrows.value.forEach((item) => {
+    const bookName = item.book || ''
+    if (!bookName) return
+    countMap.set(bookName, (countMap.get(bookName) || 0) + 1)
+  })
+
+  return Array.from(countMap.entries())
+    .map(([name, borrowCount]) => {
+      const book = books.value.find((item) => item.name === name)
+      return {
+        name,
+        borrowCount,
+        category: book?.category || '-'
+      }
+    })
+    .sort((a, b) => b.borrowCount - a.borrowCount)
+    .slice(0, 5)
+})
+
+const latestLogs = computed(() => {
+  return logs.value.slice(0, 8).map((item, index) => ({
+    id: index + 1,
+    time: (item.time || '').slice(11, 16),
+    text: `${item.operator} 在 ${item.module} 执行：${item.action}`
+  }))
+})
+
+const loadDashboardData = async () => {
+  loading.value = true
+  try {
+    const [bookRes, borrowRes, logRes] = await Promise.all([
+      getBookListApi(),
+      getBorrowListApi(),
+      getOperationLogsApi()
+    ])
+
+    books.value = (bookRes.data?.data || []) as BookItem[]
+    borrows.value = (borrowRes.data?.data || []) as BorrowItem[]
+    logs.value = (logRes.data?.data || []) as OperationLogItem[]
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(async () => {
+  await loadDashboardData()
+})
 </script>
 
 <style scoped>

@@ -5,7 +5,7 @@
       <el-button>导出日志</el-button>
     </div>
 
-    <el-table :data="filteredData" stripe>
+    <el-table v-loading="loading" :data="rows" stripe>
       <el-table-column prop="operator" label="操作人" width="140" />
       <el-table-column prop="module" label="模块" width="140" />
       <el-table-column prop="action" label="操作" />
@@ -16,21 +16,30 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import { getOperationLogsApi, type OperationLogItem } from '@/api/modules/console'
 
 const keyword = ref('')
+const loading = ref(false)
+const rows = ref<OperationLogItem[]>([])
 
-const rows = ref([
-  { operator: 'admin', module: '图书管理', action: '新增图书《微服务设计》', ip: '10.1.12.5', time: '2026-03-24 10:42' },
-  { operator: 'book_mgr', module: '借阅管理', action: '办理还书 2 本', ip: '10.1.12.7', time: '2026-03-24 10:31' },
-  { operator: 'admin', module: '系统设置', action: '更新借阅上限为 10 本', ip: '10.1.12.5', time: '2026-03-24 09:50' }
-])
+const fetchLogs = async () => {
+  loading.value = true
+  try {
+    const response = await getOperationLogsApi({ keyword: keyword.value.trim() || undefined })
+    rows.value = (response.data?.data || []) as OperationLogItem[]
+  } catch {
+    ElMessage.error('日志数据加载失败')
+    rows.value = []
+  } finally {
+    loading.value = false
+  }
+}
 
-const filteredData = computed(() => {
-  const key = keyword.value.trim()
-  if (!key) return rows.value
-  return rows.value.filter((item) => item.operator.includes(key) || item.action.includes(key))
-})
+watch(keyword, async () => {
+  await fetchLogs()
+}, { immediate: true })
 </script>
 
 <style scoped>

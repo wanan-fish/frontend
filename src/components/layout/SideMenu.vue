@@ -85,10 +85,6 @@
           <el-icon><Key /></el-icon>
           <template #title><span>角色权限</span></template>
         </el-menu-item>
-        <el-menu-item v-if="canAccess('/admin/pages')" index="/admin/pages">
-          <el-icon><FolderOpened /></el-icon>
-          <template #title><span>页面管理</span></template>
-        </el-menu-item>
         <el-menu-item v-if="canAccess('/admin/logs')" index="/admin/logs">
           <el-icon><Memo /></el-icon>
           <template #title><span>操作日志</span></template>
@@ -155,7 +151,6 @@ const showAdminGroup = computed(
   () =>
     canAccess('/admin/users') ||
     canAccess('/admin/roles') ||
-    canAccess('/admin/pages') ||
     canAccess('/admin/logs') ||
     canAccess('/admin/settings')
 )

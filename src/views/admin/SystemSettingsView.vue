@@ -15,20 +15,61 @@
         <el-switch v-model="form.autoNotice" />
       </el-form-item>
       <el-form-item>
-        <el-button type="primary">保存设置</el-button>
+        <el-button type="primary" :loading="saving" @click="handleSave">保存设置</el-button>
       </el-form-item>
     </el-form>
   </section>
 </template>
 
 <script setup lang="ts">
-import { reactive } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { getSystemSettingsApi, updateSystemSettingsApi } from '@/api/modules/console'
 
 const form = reactive({
   maxBorrowDays: 30,
   borrowLimit: 10,
   finePerDay: 1,
   autoNotice: true
+})
+
+const saving = ref(false)
+
+const loadSettings = async () => {
+  try {
+    const response = await getSystemSettingsApi()
+    const data = response.data?.data
+    if (!data) {
+      return
+    }
+    form.maxBorrowDays = data.maxBorrowDays
+    form.borrowLimit = data.borrowLimit
+    form.finePerDay = data.finePerDay
+    form.autoNotice = data.autoNotice
+  } catch {
+    ElMessage.error('系统参数加载失败')
+  }
+}
+
+const handleSave = async () => {
+  saving.value = true
+  try {
+    await updateSystemSettingsApi({
+      maxBorrowDays: form.maxBorrowDays,
+      borrowLimit: form.borrowLimit,
+      finePerDay: form.finePerDay,
+      autoNotice: form.autoNotice
+    })
+    ElMessage.success('系统参数已保存')
+  } catch {
+    // 已由全局请求拦截器处理错误提示
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(async () => {
+  await loadSettings()
 })
 </script>
 

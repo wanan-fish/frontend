@@ -9,7 +9,7 @@
       <el-button v-if="canAddReader" type="primary" @click="openCreateDialog">新增读者</el-button>
     </div>
 
-    <el-table :data="filteredData" stripe>
+    <el-table :data="rows" stripe>
       <el-table-column prop="name" label="姓名" />
       <el-table-column prop="studentNo" label="学号" width="160" />
       <el-table-column prop="phone" label="手机号" width="160" />
@@ -20,7 +20,7 @@
         <template #default="scope">
           <div class="op-buttons">
             <el-button v-if="canEditReader" text type="primary" @click="openEditDialog(scope.row)">编辑</el-button>
-            <el-button v-if="canDeleteReader" text type="danger" @click="removeReader(scope.row.studentNo)">删除</el-button>
+            <el-button v-if="canDeleteReader" text type="danger" @click="removeReader(scope.row.id)">删除</el-button>
             <el-button text type="primary" @click="openHistory(scope.row)">借阅历史</el-button>
           </div>
         </template>
@@ -69,11 +69,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { usePermissionStore } from '@/stores/modules/permission'
+import {
+  createReaderApi,
+  deleteReaderApi,
+  getReaderListApi,
+  updateReaderApi,
+  type ReaderItem
+} from '@/api/modules/reader'
+import { getBorrowListApi, type BorrowItem } from '@/api/modules/borrow'
 
 type ReaderRow = {
+  id: number
   name: string
   studentNo: string
   phone: string
@@ -96,6 +105,7 @@ const canEditReader = computed(() => permissionStore.hasOperationPermission('读
 const canDeleteReader = computed(() => permissionStore.hasOperationPermission('读者删除'))
 
 const form = ref<ReaderRow>({
+  id: 0,
   name: '',
   studentNo: '',
   phone: '',
@@ -109,23 +119,22 @@ const historyRows = ref([
   { book: '领域驱动设计', borrowAt: '2026-03-01', returnAt: '-', status: '在借' }
 ])
 
-const rows = ref<ReaderRow[]>([
-  { name: '李明', studentNo: '20240111', phone: '13900001234', borrowLimit: 10, activeBorrow: 3, status: '启用' },
-  { name: '王悦', studentNo: '20240112', phone: '13900004567', borrowLimit: 8, activeBorrow: 2, status: '启用' },
-  { name: '赵晨', studentNo: '20240113', phone: '13900007890', borrowLimit: 8, activeBorrow: 0, status: '停用' }
-])
+const rows = ref<ReaderRow[]>([])
 
-const filteredData = computed(() => {
-  const key = keyword.value.trim()
-  return rows.value.filter((item) => {
-    const passKeyword = !key || item.name.includes(key) || item.studentNo.includes(key)
-    const passStatus = !status.value || item.status === status.value
-    return passKeyword && passStatus
-  })
-})
-
-const openHistory = (row: { name: string }) => {
+const openHistory = async (row: { name: string }) => {
   activeReaderName.value = row.name
+  try {
+    const response = await getBorrowListApi({ keyword: row.name })
+    const list = (response.data?.data || []) as BorrowItem[]
+    historyRows.value = list.map((item) => ({
+      book: item.book,
+      borrowAt: item.borrowAt,
+      returnAt: item.returnAt,
+      status: item.status
+    }))
+  } catch {
+    historyRows.value = []
+  }
   showHistoryDialog.value = true
 }
 
@@ -133,6 +142,7 @@ const openCreateDialog = () => {
   dialogMode.value = 'create'
   editingStudentNo.value = ''
   form.value = {
+    id: 0,
     name: '',
     studentNo: '',
     phone: '',
@@ -152,7 +162,7 @@ const openEditDialog = (row: ReaderRow) => {
   showFormDialog.value = true
 }
 
-const saveReader = () => {
+const saveReader = async () => {
   if (dialogMode.value === 'create' && !canAddReader.value) {
     ElMessage.warning('当前角色没有新增读者权限')
     return
@@ -168,36 +178,85 @@ const saveReader = () => {
     return
   }
 
-  if (dialogMode.value === 'create') {
-    const exists = rows.value.some((item) => item.studentNo === form.value.studentNo)
-    if (exists) {
-      ElMessage.warning('学号已存在')
-      return
+  try {
+    const payload = {
+      name: form.value.name.trim(),
+      studentNo: form.value.studentNo.trim(),
+      phone: form.value.phone.trim(),
+      borrowLimit: form.value.borrowLimit,
+      status: form.value.status
     }
-    rows.value.unshift({ ...form.value })
-    ElMessage.success('读者新增成功')
-  } else {
-    const target = rows.value.find((item) => item.studentNo === editingStudentNo.value)
-    if (!target) {
-      ElMessage.warning('未找到目标读者')
-      return
-    }
-    Object.assign(target, form.value)
-    ElMessage.success('读者信息已更新')
-  }
 
-  showFormDialog.value = false
+    if (dialogMode.value === 'create') {
+      await createReaderApi(payload)
+      ElMessage.success('读者新增成功')
+    } else {
+      const target = rows.value.find((item) => item.studentNo === editingStudentNo.value)
+      if (!target) {
+        ElMessage.warning('未找到目标读者')
+        return
+      }
+      await updateReaderApi(target.id, payload)
+      ElMessage.success('读者信息已更新')
+    }
+
+    showFormDialog.value = false
+    await fetchRows()
+  } catch {
+    // 已由全局请求拦截器处理错误提示
+  }
 }
 
-const removeReader = async (studentNo: string) => {
+const removeReader = async (id: number) => {
   if (!canDeleteReader.value) {
     ElMessage.warning('当前角色没有删除读者权限')
     return
   }
   await ElMessageBox.confirm('确认删除该读者吗？', '删除确认', { type: 'warning' })
-  rows.value = rows.value.filter((item) => item.studentNo !== studentNo)
-  ElMessage.success('删除成功')
+  try {
+    await deleteReaderApi(id)
+    ElMessage.success('删除成功')
+    await fetchRows()
+  } catch {
+    // 已由全局请求拦截器处理错误提示
+  }
 }
+
+const fetchRows = async () => {
+  const response = await getReaderListApi({
+    keyword: keyword.value.trim() || undefined,
+    status: status.value || undefined
+  })
+  const list = (response.data?.data || []) as ReaderItem[]
+  rows.value = list.map((item) => ({
+    id: item.id,
+    name: item.name,
+    studentNo: item.studentNo,
+    phone: item.phone,
+    borrowLimit: item.borrowLimit,
+    activeBorrow: item.activeBorrow,
+    status: item.status
+  }))
+}
+
+onMounted(async () => {
+  try {
+    await fetchRows()
+  } catch {
+    // 已由全局请求拦截器处理错误提示
+  }
+})
+
+watch(
+  [keyword, status],
+  async () => {
+    try {
+      await fetchRows()
+    } catch {
+      // 已由全局请求拦截器处理错误提示
+    }
+  }
+)
 </script>
 
 <style scoped>
