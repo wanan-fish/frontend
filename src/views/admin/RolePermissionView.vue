@@ -44,6 +44,7 @@
 
       <div class="top-actions">
         <el-button @click="startPreview">预览该角色页面权限</el-button>
+        <el-button v-if="permissionStore.isPreviewing" type="warning" plain @click="stopPreview">退出预览</el-button>
       </div>
 
       <el-radio-group v-model="activePermissionPanel" class="permission-switch" size="small">
@@ -55,7 +56,7 @@
         <div v-if="activePermissionPanel === 'page'" class="permission-section">
           <h4>页面权限</h4>
           <p class="tip">只勾选可访问页面。未勾选页面将不会在菜单展示，并禁止直接访问链接。</p>
-          <el-checkbox-group v-model="pagePermissions" :disabled="!canConfigPermission" class="permission-grid">
+          <el-checkbox-group v-model="pagePermissions" :disabled="!canEditPermission" class="permission-grid">
             <el-checkbox v-for="item in pageOptions" :key="item.path" :label="item.path">{{ item.label }}</el-checkbox>
           </el-checkbox-group>
         </div>
@@ -63,14 +64,14 @@
         <div v-else class="permission-section">
           <h4>操作权限</h4>
           <p class="tip">用于控制页面内按钮与操作行为（如新增、删除、配置等）。</p>
-          <el-checkbox-group v-model="operationPermissions" :disabled="!canConfigPermission" class="permission-grid">
+          <el-checkbox-group v-model="operationPermissions" :disabled="!canEditPermission" class="permission-grid">
             <el-checkbox v-for="item in operationOptions" :key="item" :label="item">{{ item }}</el-checkbox>
           </el-checkbox-group>
         </div>
       </div>
 
       <div class="actions">
-        <el-button type="primary" :disabled="!canConfigPermission" @click="handleSave">保存权限</el-button>
+        <el-button type="primary" :disabled="!canEditPermission" @click="handleSave">保存权限</el-button>
         <el-button @click="handleReset">重置</el-button>
       </div>
     </article>
@@ -94,6 +95,7 @@ const pageOptions = computed(() => permissionStore.pagePermissionOptions)
 const operationOptions = OPERATION_PERMISSION_OPTIONS
 const canManageRole = computed(() => permissionStore.hasOperationPermission('角色管理'))
 const canConfigPermission = computed(() => permissionStore.hasOperationPermission('权限配置'))
+const canEditPermission = computed(() => canConfigPermission.value && !permissionStore.isPreviewing)
 
 const activeRole = computed(() => permissionStore.roles.find((role) => role.id === activeRoleId.value))
 
@@ -163,6 +165,11 @@ const handleDeleteRole = async (roleId: string, roleName: string) => {
 }
 
 const handleSave = () => {
+  if (permissionStore.isPreviewing) {
+    ElMessage.warning('预览模式下不允许保存，请先退出预览')
+    return
+  }
+
   if (!canConfigPermission.value) {
     ElMessage.warning('当前角色没有权限配置权限')
     return
@@ -193,6 +200,10 @@ const handleReset = () => {
   }
   pagePermissions.value = [...role.pagePermissions]
   operationPermissions.value = [...role.operationPermissions]
+}
+
+const stopPreview = () => {
+  permissionStore.stopPreview()
 }
 
 const startPreview = () => {

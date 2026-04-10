@@ -11,10 +11,20 @@ export type AdminUserItem = {
   id: number
   username: string
   name: string
-  phone: string
+  email: string
   role: string
   status: string
   loginAt: string
+}
+
+export type UpdateAdminUserPayload = {
+  username: string
+  email: string
+  roleId: 'admin' | 'book' | 'audit'
+}
+
+export type CreateAdminUserPayload = UpdateAdminUserPayload & {
+  password: string
 }
 
 export type OperationLogItem = {
@@ -47,6 +57,18 @@ export const getPublisherListApi = (params?: { keyword?: string }) => {
 
 export const getAdminUsersApi = (params?: { keyword?: string; role?: string }) => {
   return request.get('/admin/users', { params })
+}
+
+export const createAdminUserApi = (payload: CreateAdminUserPayload) => {
+  return request.post('/admin/users', payload)
+}
+
+export const updateAdminUserApi = (id: number, payload: UpdateAdminUserPayload) => {
+  return request.put(`/admin/users/${id}`, payload)
+}
+
+export const resetAdminUserPasswordApi = (id: number, password: string) => {
+  return request.put(`/admin/users/${id}/password`, { password })
 }
 
 export const getOperationLogsApi = (params?: { keyword?: string }) => {

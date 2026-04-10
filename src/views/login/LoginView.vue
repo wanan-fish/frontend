@@ -133,11 +133,13 @@ import { ElMessage } from 'element-plus'
 import { Hide, View } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/modules/user'
+import { usePermissionStore } from '@/stores/modules/permission'
 import LottieHero from '@/components/home/LottieHero.vue'
 import { loginApi, registerApi } from '@/api/modules/auth'
 
 const router = useRouter()
 const userStore = useUserStore()
+const permissionStore = usePermissionStore()
 const mode = ref<'login' | 'register'>('login')
 const focusedField = ref('')
 const showPassword = ref(false)
@@ -202,6 +204,7 @@ const handleSubmit = async () => {
       })
       const token = response.data?.data?.token || 'session-token'
       userStore.setToken(token)
+      await permissionStore.initPermissionState()
       submitFeedback.value = '登录成功，正在跳转首页...'
       ElMessage.success('登录成功')
     } else {
@@ -212,6 +215,7 @@ const handleSubmit = async () => {
       })
       const token = response.data?.data?.token || 'session-token'
       userStore.setToken(token)
+      await permissionStore.initPermissionState()
       submitFeedback.value = '注册成功，正在跳转首页...'
       ElMessage.success('注册成功，已自动登录')
     }

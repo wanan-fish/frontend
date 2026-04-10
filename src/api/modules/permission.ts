@@ -34,10 +34,6 @@ export const persistRolesApi = async (roles: RoleConfigPayload[]) => {
   await request.put('/permission/roles', { roles })
 }
 
-export const persistCurrentRoleApi = async (currentRoleId: string) => {
-  await request.put('/permission/current-role', { currentRoleId })
-}
-
 export const persistCustomPagesApi = async (customPages: CustomPagePayload[]) => {
   await request.put('/permission/custom-pages', { customPages })
 }

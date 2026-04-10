@@ -2,7 +2,6 @@ import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import {
   loadPermissionSnapshotApi,
-  persistCurrentRoleApi,
   persistCustomPagesApi,
   persistRolesApi,
   type CustomPagePayload,
@@ -72,6 +71,7 @@ export const OPERATION_PERMISSION_OPTIONS = [
   '借书登记',
   '还书登记',
   '续借处理',
+  '用户管理',
   '角色管理',
   '权限配置',
   '系统参数修改'
@@ -231,7 +231,6 @@ export const usePermissionStore = defineStore('permission', () => {
       operationPermissions: []
     }
     roles.value.push(role)
-    currentRoleId.value = id
     return id
   }
 
@@ -323,9 +322,6 @@ export const usePermissionStore = defineStore('permission', () => {
     }
 
     roles.value = roles.value.filter((item) => item.id !== roleId)
-    if (currentRoleId.value === roleId) {
-      currentRoleId.value = roles.value[0]?.id || 'admin'
-    }
     if (previewRoleId.value === roleId) {
       previewRoleId.value = ''
     }
@@ -362,7 +358,7 @@ export const usePermissionStore = defineStore('permission', () => {
   watch(
     roles,
     (value) => {
-      if (!initialized.value || isHydrating.value) {
+      if (!initialized.value || isHydrating.value || isPreviewing.value) {
         return
       }
       persistRolesApi(value)
@@ -370,17 +366,10 @@ export const usePermissionStore = defineStore('permission', () => {
     { deep: true }
   )
 
-  watch(currentRoleId, (value) => {
-    if (!initialized.value || isHydrating.value) {
-      return
-    }
-    persistCurrentRoleApi(value)
-  })
-
   watch(
     customPages,
     (value) => {
-      if (!initialized.value || isHydrating.value) {
+      if (!initialized.value || isHydrating.value || isPreviewing.value) {
         return
       }
       persistCustomPagesApi(value)
